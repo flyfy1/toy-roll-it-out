@@ -147,8 +147,6 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
   let sticks = 0
   let best = store.get('roll.best')
   let sentSession = -1
-  let bowlTaps = 0
-  let ballTaps = 0
   let jigAt = -1e9
   /** a poked lump: its index in the row and when */
   let poke: { i: number; at: number } | null = null
@@ -843,7 +841,7 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
       dirty = true
       sound.chopsticks()
       haptic(5)
-      if (++bowlTaps >= 2) offer('roll', 'bowl', () => screenOf(BOWL.x + 10, BOWL.y + 30), 0)
+      offer('roll', 'bowl', () => screenOf(BOWL.x + 10, BOWL.y + 30), 0)
       return
     }
     if (mode !== 'press' && Math.abs(x - ROW.x) < 30) {
@@ -855,7 +853,7 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
         sound.poke()
         haptic(6)
         const ly = ROW.y0 + i * ROW.dy
-        if (++ballTaps >= 2) offer('roll', 'ball', () => screenOf(ROW.x + 18, ly), 0)
+        offer('roll', 'ball', () => screenOf(ROW.x + 18, ly), 0)
       }
     }
   }
@@ -960,6 +958,8 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
   }
   live.snap = null
 
+  /** dev: render times (ms), for the frame-cost check */
+  const rts: number[] = []
   const stopLoop = runLoop((_dt, now) => {
     if (frozen) return
     stepMode(now)
@@ -969,7 +969,11 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
       speed = 0
       sound.rolling(0, false)
     }
-    if (dirty || mode !== 'roll') render(now)
+    if (dirty || mode !== 'roll') {
+      const t0 = performance.now()
+      render(now)
+      if (import.meta.env.DEV && rts.length < 5000) rts.push(performance.now() - t0)
+    }
   })
 
   // ---------- scripted stills (?shot=) ----------
@@ -1071,6 +1075,16 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
       pin.roll = 0.7
       hooks.onLine?.('', {}, 1)
     } else if (name === 'og') {
+      // the 1200 x 630 share picture: the board filling it, the dough on the right, the name on the left (App)
+      if (view.w > view.h) {
+        view.desktop = false
+        view.s = view.h / 330
+        view.ox = view.w * 0.71 - CX * view.s
+        view.oy = view.h / 2 - (CY - 10) * view.s
+        R = view.s * view.dpr
+        bg = bakeBackground(view)
+        flour = bakeFlour(view)
+      }
       for (let k = 0; k < 6; k++) scriptStroke(U + k * 67.5 * DEG, 170)
       pin.x = CX + 10
       pin.y = CY + 70
@@ -1092,6 +1106,7 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
   if (import.meta.env.DEV)
     (window as unknown as { __roll: unknown }).__roll = {
       get: () => ({ t: dough.t, strokes, made, mode, pin: { ...pin }, round: judge(dough.r), stuck: !!stuck, sinceFlour, gift: !!gift }),
+      rts: () => rts.splice(0),
       /** a stroke pattern (degrees, lengths in px) through the game's own stroke path, on a fresh lump; `away`: the pin lifted back each time */
       pattern(deg: number[], lens: number[], away = false) {
         newLump()
