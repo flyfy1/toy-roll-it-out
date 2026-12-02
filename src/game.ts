@@ -907,7 +907,11 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
   /** The peak's picture: the wrapper alone on the board just before it lifts, cropped to the card's wide window. */
   function snapshot() {
     hidePin = true
+    // the stroke's fading ridges would freeze into a hard band across the picture
+    const rg = ridges
+    ridges = []
     render(performance.now())
+    ridges = rg
     // the card's picture window is wide (about 1.9 : 1): the crop is that shape, tall enough for the whole wrapper
     let bx0 = Infinity
     let bx1 = -Infinity
