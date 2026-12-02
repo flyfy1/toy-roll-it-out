@@ -21,7 +21,7 @@ const hAt = (u: number) => PIN_R * (1 - 0.13 * (u / HALF) ** 2)
 function pinPath(): Path2D {
   const p = new Path2D()
   const N = 24
-  const cap = 7
+  const cap = 6
   const end = HALF - cap
   p.moveTo(-end, -hAt(end))
   for (let i = 1; i <= N; i++) {
@@ -44,10 +44,10 @@ const PATH = pinPath()
 // the length; plus short flecks and two small knots
 const R0 = rng(23)
 const LINES = Array.from({ length: 22 }, () => ({ a: R0() * Math.PI * 2, w: 0.5 + R0() * 1.1, al: 0.18 + R0() * 0.3, f: 0.006 + R0() * 0.012, p: R0() * 6, amp: 0.03 + R0() * 0.07, dark: R0() < 0.75 }))
-const FLECKS = Array.from({ length: 70 }, () => ({ a: R0() * Math.PI * 2, u: (R0() * 2 - 1) * (HALF - 10), len: 5 + R0() * 18, al: 0.15 + R0() * 0.3 }))
+const FLECKS = Array.from({ length: 36 }, () => ({ a: R0() * Math.PI * 2, u: (R0() * 2 - 1) * (HALF - 12), len: 3 + R0() * 9, al: 0.15 + R0() * 0.3 }))
 const KNOTS = [
-  { a: 0.6, u: -118 },
-  { a: 3.7, u: 96 },
+  { a: 0.6, u: -52 },
+  { a: 3.7, u: 41 },
 ]
 
 // light from the top left and above (x right, y down, z toward the viewer)
@@ -94,7 +94,7 @@ function shadeStops(ang: number) {
 /** The pin's shadow on whatever is under it. `near` = the shadow over the dough (shorter: the dough is closer). */
 export function drawPinShadow(c: CanvasRenderingContext2D, p: PinDraw, R: number, clip?: Path2D, evenodd = false, near = false) {
   const FAR = 4000
-  const base = near ? 4 : 7
+  const base = near ? 2.5 : 4.5
   const off = base + p.lift * 0.6
   c.save()
   if (clip) c.clip(clip, evenodd ? 'evenodd' : 'nonzero')
@@ -102,7 +102,7 @@ export function drawPinShadow(c: CanvasRenderingContext2D, p: PinDraw, R: number
   c.translate(p.x, p.y)
   c.rotate(p.ang)
   c.shadowColor = `rgba(58,32,12,${Math.max(0.12, 0.34 - p.lift * 0.006)})`
-  c.shadowBlur = (6 + p.lift * 0.5 + (near ? -1.5 : 0)) * R
+  c.shadowBlur = (4 + p.lift * 0.5 + (near ? -1 : 0)) * R
   c.shadowOffsetX = (off * 0.85 - FAR) * R
   c.shadowOffsetY = off * R
   c.fillStyle = '#000'
@@ -133,7 +133,7 @@ export function drawPin(c: CanvasRenderingContext2D, p: PinDraw) {
     c.strokeStyle = ln.dark ? `rgba(120,58,34,${ln.al * Math.min(1, ca * 1.4)})` : `rgba(240,196,160,${ln.al * 0.7 * ca})`
     c.lineWidth = ln.w * (0.35 + 0.65 * ca)
     c.beginPath()
-    for (let u = -HALF; u <= HALF; u += 20) {
+    for (let u = -HALF; u <= HALF; u += 10) {
       // the line wanders round the cylinder a little along the length
       const aa = a + ln.amp * Math.sin(u * ln.f + ln.p)
       const y = hAt(u) * Math.sin(aa)
@@ -161,12 +161,12 @@ export function drawPin(c: CanvasRenderingContext2D, p: PinDraw) {
     const y = hAt(k.u) * Math.sin(a)
     c.fillStyle = `rgba(100,44,26,${0.45 * ca})`
     c.beginPath()
-    c.ellipse(k.u, y, 5, 2.2 * ca + 0.4, 0, 0, Math.PI * 2)
+    c.ellipse(k.u, y, 3, 1.2 * ca + 0.3, 0, 0, Math.PI * 2)
     c.fill()
     c.strokeStyle = `rgba(110,52,30,${0.25 * ca})`
     c.lineWidth = 0.8
     c.beginPath()
-    c.ellipse(k.u, y, 9, 4 * ca + 0.6, 0, 0, Math.PI * 2)
+    c.ellipse(k.u, y, 5.5, 2.2 * ca + 0.4, 0, 0, Math.PI * 2)
     c.stroke()
   }
   // a dusting of flour on the pin where it has been on the dough

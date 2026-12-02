@@ -102,11 +102,15 @@ export function outlinePts(d: DoughDraw, inset = 0): { xs: number[]; ys: number[
   const fa = d.flipAx ?? 0
   const ca = Math.cos(fa)
   const sa = Math.sin(fa)
+  const wobAmp = (1 - smooth(1.0, 2.6, d.t)) * 0.9 * (k / K)
+  const ws = d.specks?.[0]?.a ?? 0
   const xs: number[] = []
   const ys: number[] = []
   for (let i = 0; i < n; i++) {
     const a = rot + (2 * Math.PI * i) / n
-    const rr = Math.max(0.5, d.r[i] * k - inset)
+    // a thin wrapper's rim is gently uneven (hand-rolled), a fraction of a px to about one px
+    const wob = wobAmp * (0.6 * Math.sin(5 * a + ws) + 0.4 * Math.sin(13 * a + 2.3 * ws))
+    const rr = Math.max(0.5, d.r[i] * k - inset + wob)
     let px = rr * Math.cos(a)
     let py = rr * Math.sin(a)
     if (f !== 1) {
@@ -268,6 +272,17 @@ export function drawDough(c: CanvasRenderingContext2D, d: DoughDraw, R: number) 
     c.fillRect(d.x - ext, d.y - ext, ext * 2, ext * 2)
     c.globalAlpha = 1
   }
+  // a wrapper is thicker in the middle and thin at the rim: a faint dome of light in the centre (the
+  // translucent rim itself is the edge sheet above; a ring of shade here would be a circle on a map-shaped
+  // wrapper, so the light just fades out)
+  if (thin > 0.05) {
+    const g = c.createRadialGradient(d.x - mean * 0.12, d.y - mean * 0.15, 0, d.x, d.y, mean * 0.8)
+    g.addColorStop(0, `rgba(255,251,240,${0.34 * thin})`)
+    g.addColorStop(0.5, `rgba(255,251,240,${0.12 * thin})`)
+    g.addColorStop(1, 'rgba(255,251,240,0)')
+    c.fillStyle = g
+    c.fillRect(d.x - ext, d.y - ext, ext * 2, ext * 2)
+  }
   // underside: whiter with flour
   if (d.under) {
     c.fillStyle = `rgba(255,255,255,${0.42 * d.under})`
@@ -300,20 +315,21 @@ export function drawDough(c: CanvasRenderingContext2D, d: DoughDraw, R: number) 
         const cx = d.x + ux * f * mean
         const cy = d.y + uy * f * mean
         const L = mean * 2.6
-        // a shallow trough: dark on its lit side, a pale crest after it
-        c.lineCap = 'round'
-        c.lineWidth = 3.2 * sc
-        c.strokeStyle = `rgba(196,174,132,${0.2 * rg.a})`
+        // a soft, shallow trough across the stroke (a band of shade fading to a faint crest, no hard line)
+        const W = 7 * sc
+        const g = c.createLinearGradient(cx - ux * W, cy - uy * W, cx + ux * W, cy + uy * W)
+        g.addColorStop(0, 'rgba(200,178,136,0)')
+        g.addColorStop(0.4, `rgba(200,178,136,${0.13 * rg.a})`)
+        g.addColorStop(0.62, `rgba(255,252,242,${0.16 * rg.a})`)
+        g.addColorStop(1, 'rgba(255,252,242,0)')
+        c.fillStyle = g
         c.beginPath()
-        c.moveTo(cx - uy * L, cy + ux * L)
-        c.lineTo(cx + uy * L, cy - ux * L)
-        c.stroke()
-        c.lineWidth = 2 * sc
-        c.strokeStyle = `rgba(255,253,245,${0.35 * rg.a})`
-        c.beginPath()
-        c.moveTo(cx - uy * L + ux * 1.8 * sc, cy + ux * L + uy * 1.8 * sc)
-        c.lineTo(cx + uy * L + ux * 1.8 * sc, cy - ux * L + uy * 1.8 * sc)
-        c.stroke()
+        c.moveTo(cx - uy * L - ux * W, cy + ux * L - uy * W)
+        c.lineTo(cx + uy * L - ux * W, cy - ux * L - uy * W)
+        c.lineTo(cx + uy * L + ux * W, cy - ux * L + uy * W)
+        c.lineTo(cx - uy * L + ux * W, cy + ux * L + uy * W)
+        c.closePath()
+        c.fill()
       }
     }
   }

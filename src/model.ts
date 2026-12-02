@@ -155,7 +155,7 @@ export function judge(r: ArrayLike<number>, torn = false): Judged {
             ? 'map'
             : a[1] >= 0.045
               ? 'egg'
-              : a[2] >= 0.035
+              : a[2] >= 0.033 // spec 0.035; lowered at the lead's gate so 120-degree strokes read as tri in play
                 ? 'tri'
                 : a[3] >= 0.03
                   ? 'square'

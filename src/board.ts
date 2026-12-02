@@ -1,7 +1,7 @@
 // The kitchen table on New Year's Eve, from straight above (spec section 4): the pastry board with its long
 // grain and old knife marks, the flour layer on its own canvas, the sorghum-stalk tray, the enamel filling bowl
 // with chopsticks, the flour mound with a finger dent, and the row of dough lumps. Baked once per resize.
-import { BOWL, DESIGN_H, DESIGN_W, MOUND, TRAY, type View, clamp, makeCanvas, rng, smooth } from './geom'
+import { BOWL, DESIGN_H, DESIGN_W, MOUND, PIN_LEN, TRAY, type View, clamp, makeCanvas, rng, smooth } from './geom'
 import { type DoughDraw, drawDough, drawDoughShadow } from './dough'
 
 /** The board's rectangle in design px. On a phone it fills the screen; on a desktop it sits on the table. */
@@ -345,14 +345,21 @@ function bowl(c: CanvasRenderingContext2D, R: number) {
   c.beginPath()
   c.arc(x, y, r - 1, Math.PI * 1.05, Math.PI * 1.55)
   c.stroke()
-  // the chopsticks across it
+}
+
+/** The chopsticks across the bowl, drawn live so a tap can rattle them (`jig` 0..1, decaying). */
+export function drawChopsticks(c: CanvasRenderingContext2D, R: number, jig = 0, t = 0) {
+  const { x, y, r } = BOWL
+  let k = 0
   for (const [dx, dy, a] of [
     [0, -6, 0.42],
     [3, 5, 0.36],
   ] as const) {
+    const w = jig * Math.sin(t * 0.09 + k * 2.1)
+    k++
     c.save()
-    c.translate(x + dx, y + dy)
-    c.rotate(a)
+    c.translate(x + dx + w * 1.5, y + dy - w)
+    c.rotate(a + w * 0.05)
     c.save()
     c.shadowColor = 'rgba(40,20,6,0.4)'
     c.shadowBlur = 3 * R
@@ -451,7 +458,9 @@ export function makeWipeStrip(): HTMLCanvasElement {
   for (let x = 0; x < W; x++) {
     // a few broad cleaner lanes plus fine streaks
     const lane = 0.5 + 0.5 * Math.sin(x * 0.045 + 1.3) * Math.sin(x * 0.013 + 0.4)
-    const a = clamp(0.08 + 0.92 * smooth(0.45, 0.7, lane) + (r() - 0.5) * 0.25, 0, 1)
+    // the pin's rounded, tapered ends press lighter: the wipe fades out over the last tenth at each end
+    const end = smooth(0, 0.11, Math.min(x, W - 1 - x) / W)
+    const a = clamp(0.08 + 0.92 * smooth(0.45, 0.7, lane) + (r() - 0.5) * 0.25, 0, 1) * end
     c.fillStyle = `rgba(0,0,0,${a})`
     c.fillRect(x, 0, 1, 2)
   }
@@ -475,7 +484,7 @@ export function wipeFlour(fl: HTMLCanvasElement, v: View, strip: HTMLCanvasEleme
   // stretched over the distance moved (each spot is wiped once per pass)
   const top = Math.min(0, along) - 0.5
   const h = Math.abs(along) + 1
-  c.drawImage(strip, -300, top, 600, h)
+  c.drawImage(strip, -PIN_LEN / 2, top, PIN_LEN, h)
   c.restore()
 }
 

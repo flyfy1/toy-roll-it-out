@@ -10,8 +10,9 @@ export const CX = 195
 export const CY = 440
 /** where the pin lies before the first stroke (centre; its axis is horizontal) */
 export const PIN_REST = { x: 195, y: 596 }
-export const PIN_R = 30
-export const PIN_LEN = 600
+/** a dumpling pin is short and slim (about 30 cm by 2.5 cm): 64% of the screen width, 30 px thick (lead's gate) */
+export const PIN_R = 15
+export const PIN_LEN = 250
 /** the tray (盖帘): a round sorghum-stalk tray, about a third on screen at the top right */
 export const TRAY = { x: 436, y: 112, r: 172 }
 /** the row of waiting lumps down the left edge */
