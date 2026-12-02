@@ -1,7 +1,7 @@
 // The kitchen table on New Year's Eve, from straight above (spec section 4): the pastry board with its long
 // grain and old knife marks, the flour layer on its own canvas, the sorghum-stalk tray, the enamel filling bowl
 // with chopsticks, the flour mound with a finger dent, and the row of dough lumps. Baked once per resize.
-import { BOWL, DESIGN_H, DESIGN_W, MOUND, TRAY, type View, clamp, makeCanvas, rng } from './geom'
+import { BOWL, DESIGN_H, DESIGN_W, MOUND, TRAY, type View, clamp, makeCanvas, rng, smooth } from './geom'
 import { type DoughDraw, drawDough, drawDoughShadow } from './dough'
 
 /** The board's rectangle in design px. On a phone it fills the screen; on a desktop it sits on the table. */
@@ -79,6 +79,12 @@ export function bakeBackground(v: View): HTMLCanvasElement {
     c.fillRect(b.x0, b.y0, b.x1 - b.x0, 1)
     c.fillRect(b.x0, b.y0, 1, b.y1 - b.y0)
   }
+  c.save()
+  c.beginPath()
+  c.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0)
+  c.clip()
+  drawFlour(c, 4, 0.45)
+  c.restore()
   tray(c, R)
   bowl(c, R)
   return img
@@ -308,9 +314,9 @@ function bowl(c: CanvasRenderingContext2D, R: number) {
   c.stroke()
   // red 奖 on the wall (a factory prize bowl), foreshortened
   c.save()
-  c.translate(x + r * 0.58, y - r * 0.38)
-  c.rotate(0.95)
-  c.scale(0.62, 1)
+  c.translate(x + r * 0.5, y - r * 0.5)
+  c.rotate(0.62)
+  c.scale(1, 0.72)
   c.fillStyle = 'rgba(196,36,30,0.82)'
   c.font = '700 15px "PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif'
   c.textAlign = 'center'
@@ -377,8 +383,19 @@ export function bakeFlour(v: View, seed = 3): HTMLCanvasElement {
   const img = makeCanvas(v.w * v.dpr, v.h * v.dpr)
   const c = img.getContext('2d')!
   setT(c, v)
+  const b = boardRect(v)
+  c.beginPath()
+  c.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0)
+  c.clip()
+  drawFlour(c, seed, 0.62)
+  return img
+}
+
+/** The flour itself (`gain` scales its alpha): part is baked under the wipeable layer so the pin never scrubs the board bare. */
+function drawFlour(c: CanvasRenderingContext2D, seed: number, gain: number) {
   const r = rng(seed)
-  const blot = (x: number, y: number, rad: number, a: number) => {
+  const blot = (x: number, y: number, rad: number, a0: number) => {
+    const a = a0 * gain
     const g = c.createRadialGradient(x, y, 0, x, y, rad)
     g.addColorStop(0, `rgba(255,255,252,${a})`)
     g.addColorStop(0.6, `rgba(255,255,252,${a * 0.45})`)
@@ -387,11 +404,11 @@ export function bakeFlour(v: View, seed = 3): HTMLCanvasElement {
     c.fillRect(x - rad, y - rad, rad * 2, rad * 2)
   }
   // the working area: a wide, uneven haze where flour was thrown before
-  blot(195, 450, 230, 0.2)
+  blot(195, 450, 230, 0.3)
   for (let i = 0; i < 70; i++) {
     const a = r() * Math.PI * 2
     const d = Math.sqrt(r()) * 210
-    blot(195 + Math.cos(a) * d, 450 + Math.sin(a) * d * 1.2, 18 + r() * 60, 0.05 + r() * 0.12)
+    blot(195 + Math.cos(a) * d, 450 + Math.sin(a) * d * 1.2, 18 + r() * 60, 0.08 + r() * 0.16)
   }
   // thicker round the mound, and a drift toward the middle
   blot(MOUND.x + 6, MOUND.y - 4, 120, 0.32)
@@ -420,10 +437,9 @@ export function bakeFlour(v: View, seed = 3): HTMLCanvasElement {
       y = r() * DESIGN_H
     }
     const s = 0.35 + r() * r() * 1.4
-    c.fillStyle = `rgba(255,255,253,${0.25 + r() * 0.55})`
+    c.fillStyle = `rgba(255,255,253,${(0.25 + r() * 0.55) * Math.min(1, gain * 1.4)})`
     c.fillRect(x, y, s, s)
   }
-  return img
 }
 
 /** A strip of uneven contact along the pin's length (alpha varies along x): the pin wipes the flour in streaks. */
@@ -435,7 +451,7 @@ export function makeWipeStrip(): HTMLCanvasElement {
   for (let x = 0; x < W; x++) {
     // a few broad cleaner lanes plus fine streaks
     const lane = 0.5 + 0.5 * Math.sin(x * 0.045 + 1.3) * Math.sin(x * 0.013 + 0.4)
-    const a = clamp(0.25 + 0.75 * lane * lane + (r() - 0.5) * 0.5, 0, 1)
+    const a = clamp(0.08 + 0.92 * smooth(0.45, 0.7, lane) + (r() - 0.5) * 0.25, 0, 1)
     c.fillStyle = `rgba(0,0,0,${a})`
     c.fillRect(x, 0, 1, 2)
   }
@@ -456,9 +472,9 @@ export function wipeFlour(fl: HTMLCanvasElement, v: View, strip: HTMLCanvasEleme
   c.globalAlpha = clamp(amount, 0, 1)
   c.translate(x0, y0)
   c.rotate(ang)
-  // the contact line is ~10 px wide; stretch it over the distance moved
-  const top = Math.min(0, along) - 5
-  const h = Math.abs(along) + 10
+  // stretched over the distance moved (each spot is wiped once per pass)
+  const top = Math.min(0, along) - 0.5
+  const h = Math.abs(along) + 1
   c.drawImage(strip, -300, top, 600, h)
   c.restore()
 }
@@ -538,16 +554,20 @@ export function drawMound(c: CanvasRenderingContext2D, R: number, poke = 0) {
   const dy = y - 4
   const dr = 9 + 2 * poke
   const dg = c.createRadialGradient(dx + dr * 0.35, dy + dr * 0.35, 0, dx, dy, dr)
-  dg.addColorStop(0, 'rgba(255,255,255,0.9)')
-  dg.addColorStop(0.55, 'rgba(236,230,218,0.6)')
+  dg.addColorStop(0, 'rgba(255,255,255,0.55)')
+  dg.addColorStop(0.55, 'rgba(250,248,242,0.3)')
   dg.addColorStop(1, 'rgba(236,230,218,0)')
-  c.fillStyle = 'rgba(150,134,108,0.45)'
+  const sg = c.createRadialGradient(dx - 2.5, dy - 2.5, 0, dx - 1, dy - 1, dr)
+  sg.addColorStop(0, 'rgba(170,154,128,0.42)')
+  sg.addColorStop(0.7, 'rgba(170,154,128,0.18)')
+  sg.addColorStop(1, 'rgba(170,154,128,0)')
+  c.fillStyle = sg
   c.beginPath()
-  c.ellipse(dx - 1.5, dy - 1.5, dr, dr * 0.9, 0, 0, Math.PI * 2)
+  c.ellipse(dx - 1, dy - 1, dr, dr * 0.9, 0, 0, Math.PI * 2)
   c.fill()
   c.fillStyle = dg
   c.beginPath()
-  c.ellipse(dx + 0.8, dy + 0.8, dr * 0.92, dr * 0.84, 0, 0, Math.PI * 2)
+  c.ellipse(dx + 2.5, dy + 2.5, dr * 0.7, dr * 0.62, 0, 0, Math.PI * 2)
   c.fill()
 }
 
@@ -598,7 +618,7 @@ export function drawLump(c: CanvasRenderingContext2D, R: number, i: number, x: n
   // the knife's drag lines across the cut face
   c.strokeStyle = 'rgba(206,188,150,0.4)'
   c.lineWidth = 0.6
-  for (let k = -2; k <= 2; k++) {
+  for (let k = -1; k <= 1; k += 2) {
     c.beginPath()
     c.moveTo(fx - 12, fy + k * 4 + 1)
     c.lineTo(fx + 12, fy + k * 4 - 1)

@@ -39,6 +39,7 @@ export default function App() {
       },
       onFirst: () => setTouched(true),
       onLine(key, vars, ms) {
+        if (!key) return setLine(null)
         const text = key.startsWith('roll_c_') ? tx('roll_mum', { line: tx(key, vars) }) : tx(key, vars)
         setLine({ text, id: performance.now(), ms })
         window.clearTimeout(timer.current)

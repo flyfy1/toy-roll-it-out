@@ -70,12 +70,12 @@ function surface(c: CanvasRenderingContext2D) {
   for (let i = 0; i < 260; i++) {
     const x = r() * S
     const y = r() * S
-    const rad = 1 + r() * 5
+    const rad = 1 + r() * 3.2
     const lt = r() < 0.55
     for (const dx of [-S, 0, S])
       for (const dy of [-S, 0, S]) {
         const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, rad)
-        gr.addColorStop(0, lt ? 'rgba(255,253,245,0.5)' : 'rgba(176,150,104,0.32)')
+        gr.addColorStop(0, lt ? 'rgba(255,253,245,0.4)' : 'rgba(186,160,114,0.16)')
         gr.addColorStop(1, lt ? 'rgba(255,253,245,0)' : 'rgba(176,150,104,0)')
         g.fillStyle = gr
         g.fillRect(x + dx - rad, y + dy - rad, rad * 2, rad * 2)
@@ -83,7 +83,7 @@ function surface(c: CanvasRenderingContext2D) {
   }
   // tiny pores
   for (let i = 0; i < 90; i++) {
-    g.fillStyle = `rgba(150,124,84,${0.15 + r() * 0.25})`
+    g.fillStyle = `rgba(170,140,96,${0.08 + r() * 0.12})`
     g.beginPath()
     g.arc(r() * S, r() * S, 0.3 + r() * 0.5, 0, Math.PI * 2)
     g.fill()
@@ -167,6 +167,20 @@ function inner(c: CanvasRenderingContext2D, p: Path2D, d: DoughDraw, R: number, 
   c.restore()
 }
 
+/** the half-plane on the `n` side of the line through (x, y) */
+function cutClip(cut: NonNullable<DoughDraw['cut']>): Path2D {
+  const { x, y, nx, ny } = cut
+  const q = new Path2D()
+  const tx = -ny
+  const ty = nx
+  q.moveTo(x + tx * 900, y + ty * 900)
+  q.lineTo(x - tx * 900, y - ty * 900)
+  q.lineTo(x - tx * 900 + nx * 900, y - ty * 900 + ny * 900)
+  q.lineTo(x + tx * 900 + nx * 900, y + ty * 900 + ny * 900)
+  q.closePath()
+  return q
+}
+
 /** Pass 1 only: the shadow the dough throws on the board (drawn before anything that should sit above it). */
 export function drawDoughShadow(c: CanvasRenderingContext2D, d: DoughDraw, R: number) {
   const t = d.t
@@ -177,6 +191,7 @@ export function drawDoughShadow(c: CanvasRenderingContext2D, d: DoughDraw, R: nu
   const al = clamp(0.2 + 0.07 * t - lift * 0.004, 0.12, 0.55)
   const FAR = 4000
   c.save()
+  if (d.cut) c.clip(cutClip(d.cut))
   c.translate(FAR, 0)
   c.shadowColor = `rgba(70,40,14,${al})`
   c.shadowBlur = blur * R
@@ -186,6 +201,10 @@ export function drawDoughShadow(c: CanvasRenderingContext2D, d: DoughDraw, R: nu
   c.fill(p)
   c.restore()
   if (lift < 2) {
+    if (d.cut) {
+      c.restore()
+      return
+    }
     // contact: a tight dark line where it meets the board (stronger for a thick lump)
     c.save()
     c.translate(FAR, 0)
@@ -213,35 +232,24 @@ export function drawDough(c: CanvasRenderingContext2D, d: DoughDraw, R: number) 
   c.save()
   if (d.cut) {
     // the part of the dough already lifted onto the pin is not on the board
-    const { x, y, nx, ny } = d.cut
-    const q = new Path2D()
-    const tx = -ny
-    const ty = nx
-    q.moveTo(x + tx * 900, y + ty * 900)
-    q.lineTo(x - tx * 900, y - ty * 900)
-    q.lineTo(x - tx * 900 + nx * 900, y - ty * 900 + ny * 900)
-    q.lineTo(x + tx * 900 + nx * 900, y + ty * 900 + ny * 900)
-    q.closePath()
-    c.clip(q)
+    c.clip(cutClip(d.cut))
   }
 
   // ---- 2. body ----
   // thin dough lets the board through at the very edge; a thick lump's edge is its side wall, opaque
   const thin = 1 - smooth(1.0, 3.2, t)
-  const edgeA = lerp(1, 0.6, thin)
-  const inset = (2.2 + 4.2 * thin) * Math.max(0.6, sc)
+  const edgeA = lerp(1, 0.62, thin)
+  const inset = (2.2 + 3.4 * thin) * Math.max(0.6, sc)
   c.fillStyle = `rgba(${BODY_RGB},${edgeA})`
   c.fill(p, 'evenodd')
-  {
-    const core = outlinePts(d, inset)
-    const cp = pathOf(core.xs, core.ys, d.hole)
-    c.save()
-    c.shadowColor = BODY
-    c.shadowBlur = inset * 1.3 * R
-    c.fillStyle = BODY
-    c.clip(p, 'evenodd')
-    c.fill(cp, 'evenodd')
-    c.restore()
+  // then denser inward in 1 px steps (no blur needed), opaque from `inset` in
+  if (edgeA < 1) {
+    const steps = 6
+    for (let k = 1; k <= steps; k++) {
+      const core = outlinePts(d, (inset * k) / steps)
+      c.fillStyle = k === steps ? BODY : `rgba(${BODY_RGB},0.3)`
+      c.fill(pathOf(core.xs, core.ys, d.hole), 'evenodd')
+    }
   }
   c.save()
   c.clip(p, 'evenodd')
@@ -249,13 +257,13 @@ export function drawDough(c: CanvasRenderingContext2D, d: DoughDraw, R: number) 
   {
     const dome = smooth(1.2, 4.5, t)
     const g = c.createRadialGradient(d.x - mean * 0.45, d.y - mean * 0.5, mean * 0.05, d.x, d.y, mean * 1.25)
-    g.addColorStop(0, `rgba(255,252,242,${0.5 + 0.3 * dome})`)
-    g.addColorStop(0.55, 'rgba(255,250,236,0)')
-    g.addColorStop(1, `rgba(196,170,124,${0.08 + 0.22 * dome})`)
+    g.addColorStop(0, `rgba(255,251,240,${0.3 + 0.25 * dome})`)
+    g.addColorStop(0.5, 'rgba(255,250,236,0)')
+    g.addColorStop(1, `rgba(200,172,124,${0.06 + 0.2 * dome})`)
     c.fillStyle = g
     c.fillRect(d.x - ext, d.y - ext, ext * 2, ext * 2)
     // the surface itself: faint mottling and pores
-    c.globalAlpha = 0.55 + 0.25 * dome
+    c.globalAlpha = 0.4 + 0.2 * dome
     c.fillStyle = surface(c)
     c.fillRect(d.x - ext, d.y - ext, ext * 2, ext * 2)
     c.globalAlpha = 1
@@ -271,9 +279,12 @@ export function drawDough(c: CanvasRenderingContext2D, d: DoughDraw, R: number) 
   const rimW = (2 + 2 * t) * sc
   // all-round falloff: the side of a thick lump curving down to the board
   const fall = smooth(1.1, 4.5, t)
-  if (fall > 0.01) inner(c, p, d, R, `rgba(168,138,92,${0.55 * fall})`, rimW * 1.5, 0, 0, ext)
-  inner(c, p, d, R, `rgba(201,181,142,${0.55 + 0.35 * fall})`, rimW, -rimW * 0.45, -rimW * 0.5, ext)
-  inner(c, p, d, R, `rgba(255,253,246,${0.75 + 0.25 * fall})`, rimW * 0.9, rimW * 0.4, rimW * 0.45, ext)
+  if (fall > 0.01) {
+    inner(c, p, d, R, `rgba(178,148,100,${0.85 * fall})`, rimW * 1.7, 0, 0, ext)
+    inner(c, p, d, R, `rgba(160,128,82,${0.6 * fall})`, rimW * 0.6, 0, 0, ext)
+  }
+  inner(c, p, d, R, `rgba(${fall > 0.5 ? '186,160,112' : '201,181,142'},${0.25 + 0.75 * fall})`, rimW, -rimW * (0.5 + 0.25 * fall), -rimW * (0.55 + 0.25 * fall), ext)
+  inner(c, p, d, R, `rgba(255,253,246,${0.15 + 0.85 * fall})`, rimW * 0.9, rimW * (0.4 + 0.2 * fall), rimW * (0.45 + 0.2 * fall), ext)
   // a crisp lit lip on the top-left edge of a thick lump (the cushion's shoulder catching the light)
   if (fall > 0.2) inner(c, p, d, R, `rgba(255,255,252,${0.6 * fall})`, 1.2 * sc, 0.9 * sc, 1 * sc, ext)
 
@@ -291,14 +302,14 @@ export function drawDough(c: CanvasRenderingContext2D, d: DoughDraw, R: number) 
         const L = mean * 2.6
         // a shallow trough: dark on its lit side, a pale crest after it
         c.lineCap = 'round'
-        c.lineWidth = 2.2 * sc
-        c.strokeStyle = `rgba(190,168,126,${0.28 * rg.a})`
+        c.lineWidth = 3.2 * sc
+        c.strokeStyle = `rgba(196,174,132,${0.2 * rg.a})`
         c.beginPath()
         c.moveTo(cx - uy * L, cy + ux * L)
         c.lineTo(cx + uy * L, cy - ux * L)
         c.stroke()
-        c.lineWidth = 1.4 * sc
-        c.strokeStyle = `rgba(255,253,245,${0.5 * rg.a})`
+        c.lineWidth = 2 * sc
+        c.strokeStyle = `rgba(255,253,245,${0.35 * rg.a})`
         c.beginPath()
         c.moveTo(cx - uy * L + ux * 1.8 * sc, cy + ux * L + uy * 1.8 * sc)
         c.lineTo(cx + uy * L + ux * 1.8 * sc, cy - ux * L + uy * 1.8 * sc)

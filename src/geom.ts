@@ -13,13 +13,13 @@ export const PIN_REST = { x: 195, y: 606 }
 export const PIN_R = 30
 export const PIN_LEN = 600
 /** the tray (盖帘): a round sorghum-stalk tray, about a third on screen at the top right */
-export const TRAY = { x: 452, y: 96, r: 172 }
+export const TRAY = { x: 448, y: 118, r: 172 }
 /** the row of waiting lumps down the left edge */
 export const ROW = { x: 28, y0: 334, dy: 56, n: 5 }
 /** the flour mound, bottom left */
 export const MOUND = { x: 64, y: 742, r: 45 }
 /** the enamel filling bowl, top left */
-export const BOWL = { x: 70, y: 122, r: 54 }
+export const BOWL = { x: 66, y: 162, r: 52 }
 
 export interface View {
   /** design px to CSS px */

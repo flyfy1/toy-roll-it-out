@@ -52,7 +52,7 @@ const KNOTS = [
 
 // light from the top left and above (x right, y down, z toward the viewer)
 const L = (() => {
-  const v = [-0.55, -0.62, 0.56]
+  const v = [-0.5, -0.56, 0.72]
   const n = Math.hypot(v[0], v[1], v[2])
   return [v[0] / n, v[1] / n, v[2] / n]
 })()
@@ -78,11 +78,11 @@ function shadeStops(ang: number) {
     const ny = s * ey
     const nz = cb
     const diff = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2])
-    const spec = Math.pow(Math.max(0, nx * H[0] + ny * H[1] + nz * H[2]), 42)
-    const amb = 0.38
-    const k = amb + 0.78 * diff
+    const spec = Math.pow(Math.max(0, nx * H[0] + ny * H[1] + nz * H[2]), 24)
+    const amb = 0.5
+    const k = amb + 0.62 * diff
     // the rim toward the board goes darker still (it is in the pin's own shadow)
-    const rim = 1 - 0.25 * Math.pow(1 - cb, 3)
+    const rim = 1 - 0.3 * Math.pow(1 - cb, 4)
     const r = Math.min(255, BASE[0] * k * rim + 255 * spec * 0.55)
     const g = Math.min(255, BASE[1] * k * rim + 240 * spec * 0.5)
     const b = Math.min(255, BASE[2] * k * rim + 220 * spec * 0.45)

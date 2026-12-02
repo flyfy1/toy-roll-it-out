@@ -6,7 +6,8 @@ import { BOWL, CX, CY, DESIGN_H, DESIGN_W, K, MOUND, PIN_R, PIN_REST, ROW, TRAY,
 import { bakeBackground, bakeFlour, cleanPatch, drawLump, drawMound, makeWipeStrip, wipeFlour } from './board'
 import { type DoughDraw, type Ridge, type Speck, doughPath, drawDough, drawDoughShadow, makeHole, makeSpecks } from './dough'
 import { PIN_HALF, type PinDraw, drawPin, drawPinShadow, pinHalfAt } from './pin'
-import { DONE_T, N, STEP, TEAR_T, type Dough, type Shape, TH, judge, longest, newDough, roll } from './model'
+import { DONE_T, N, SHAPE_NO, STEP, TEAR_T, type Dough, type Shape, TH, encodeOutline, judge, longest, newDough, roll } from './model'
+import { live, stats } from './share'
 import { setupCanvas, runLoop } from './engine/juice'
 
 const Q = new URLSearchParams(location.search)
@@ -29,7 +30,7 @@ const DEG = Math.PI / 180
 /** a stroke reverses when the finger heads back against it by this much (cosine) after a few px */
 const REVERSE = -0.35
 /** the tray's scale for finished wrappers */
-const TRAY_K = K * 0.46
+const TRAY_K = K * 0.32
 const TRAY_MAX = 12
 
 export interface GameHooks {
@@ -204,7 +205,7 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
     const was = { x: pin.x, y: pin.y }
     pin.x = nx
     pin.y = ny
-    if (flour) wipeFlour(flour, view, strip, was.x, was.y, pin.x, pin.y, pin.ang, 0.05 * Math.min(1, moved / 4))
+    if (flour) wipeFlour(flour, view, strip, was.x, was.y, pin.x, pin.y, pin.ang, 0.13)
     if (onDough()) {
       stroke.on += moved
       if (stuck) stuck.wrap += moved
@@ -249,8 +250,9 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
   }
 
   function trayPlace(j: number) {
-    const a = (214 - j * 7.6) * DEG
-    return { x: TRAY.x + Math.cos(a) * 110, y: TRAY.y + Math.sin(a) * 110 }
+    // a fan down the tray's visible edge, oldest at the top, the newest lowest and on top
+    const a = (214 - j * 7.4) * DEG
+    return { x: TRAY.x + Math.cos(a) * 124, y: TRAY.y + Math.sin(a) * 124 }
   }
 
   function done(now = performance.now()) {
@@ -303,8 +305,10 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
         newLump()
       }
     } else if (mode === 'press') {
+      pin.lift = 26 * Math.max(0, 1 - el / 300)
       if (el >= 300) {
         mode = 'roll'
+        pin.lift = 0
         propsDirty = true
         hooks.onCount(made + 1, 100)
       }
@@ -322,8 +326,8 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
     c.arc(TRAY.x, TRAY.y, TRAY.r - 7, 0, Math.PI * 2)
     c.clip()
     for (const w of tray) {
-      const d: DoughDraw = { r: w.r, t: w.t, x: w.x, y: w.y, k: TRAY_K, rot: w.rot, specks: w.specks, hole: w.hole ? scaleHole(w.hole, w) : null, under: 1 }
-      drawDoughShadow(c, { ...d, t: 1.6 }, R)
+      const d: DoughDraw = { r: w.r, t: w.t, x: w.x, y: w.y, k: TRAY_K, rot: w.rot, specks: w.specks, hole: w.hole ? scaleHole(w.hole, w) : null, under: 0.3 }
+      drawDoughShadow(c, { ...d, t: 2.2 }, R)
       drawDough(c, d, R)
     }
     c.restore()
@@ -370,7 +374,7 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
     c.save()
     c.translate(pin.x, pin.y)
     c.rotate(pin.ang)
-    const h = (u: number) => pinHalfAt(u) + 1.6
+    const h = (u: number) => pinHalfAt(u) + 3
     // the sheet on the pin: dough coloured, shaded like the cylinder, ragged at its two sides
     const path = new Path2D()
     const steps = 14
@@ -429,13 +433,38 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
       c.fillRect(u, y, 1.1, 1.1)
     }
     c.restore()
-    // the bridge: the sheet stretched from the pin's trailing side down to the board
-    c.fillStyle = 'rgba(236,224,196,0.55)'
-    c.beginPath()
-    c.moveTo(u0 + 4, h(u0) * Math.sign(-(stuck.ux * ex + stuck.uy * ey)))
-    c.lineTo(u1 - 4, h(u1) * Math.sign(-(stuck.ux * ex + stuck.uy * ey)))
-    c.lineTo((u0 + u1) / 2, h(0) * 1.18 * Math.sign(-(stuck.ux * ex + stuck.uy * ey)))
-    c.closePath()
+    // the sheet still peeling up off the board on the trailing side: a taut flap from the pin down to the board
+    const side = Math.sign(-(stuck.ux * ex + stuck.uy * ey)) || 1
+    const y0 = h(0) * side
+    const y1 = (h(0) + 16) * side
+    const flap = new Path2D()
+    flap.moveTo(u0 + 3, y0)
+    flap.lineTo(u1 - 3, y0)
+    flap.quadraticCurveTo(u1 - 10, (y0 + y1) / 2, u1 - 18, y1)
+    flap.lineTo(u0 + 18, y1)
+    flap.quadraticCurveTo(u0 + 10, (y0 + y1) / 2, u0 + 3, y0)
+    flap.closePath()
+    const fg = c.createLinearGradient(0, y0, 0, y1)
+    fg.addColorStop(0, '#D9C8A2')
+    fg.addColorStop(0.5, '#EFE3C8')
+    fg.addColorStop(1, 'rgba(243,233,210,0.9)')
+    c.save()
+    c.shadowColor = 'rgba(70,40,14,0.35)'
+    c.shadowBlur = 5 * R
+    c.shadowOffsetY = 4 * R * side
+    c.fillStyle = fg
+    c.fill(flap)
+    c.restore()
+    // stretch lines in the flap
+    c.strokeStyle = 'rgba(190,168,124,0.45)'
+    c.lineWidth = 0.8
+    for (let i = 1; i < 6; i++) {
+      const u = u0 + 14 + ((u1 - u0 - 28) * i) / 6
+      c.beginPath()
+      c.moveTo(u, y0 + side)
+      c.lineTo(u + (u - (u0 + u1) / 2) * 0.05, y1 - side * 2)
+      c.stroke()
+    }
     c.restore()
   }
 
@@ -445,7 +474,7 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
     if (bg) c.drawImage(bg, 0, 0)
     if (flour) c.drawImage(flour, 0, 0)
     if (propsDirty || !props) bakeProps()
-    c.drawImage(props!, 0, 0)
+    if (!hidePin) c.drawImage(props!, 0, 0)
     c.setTransform(R, 0, 0, R, view.ox * view.dpr, view.oy * view.dpr)
     if (mode === 'press') {
       // the next lump hops from the row and is pressed flat: a 30 mm ball to the 40 mm disc
@@ -490,8 +519,10 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
       drawPinShadow(c, pin, R, outside, true)
       if (pin.lift < 4) drawPinShadow(c, pin, R, dp, false, true)
     } else drawPinShadow(c, pin, R)
-    drawPin(c, pin)
-    drawStuck(c)
+    if (!hidePin) {
+      drawPin(c, pin)
+      drawStuck(c)
+    }
     dirty = false
   }
 
@@ -544,6 +575,62 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
   window.addEventListener('pointercancel', onUp)
 
   let frozen = false
+  let hidePin = false
+  /** The peak's picture: the wrapper alone on the board just before it lifts, a square round the dough's centre. */
+  function snapshot() {
+    hidePin = true
+    const was = { ...pin }
+    pin.x = -900
+    render(performance.now())
+    // the card's picture window is wide (about 1.9 : 1): the crop is that shape, tall enough for the whole wrapper
+    let bx0 = Infinity
+    let bx1 = -Infinity
+    let by0 = Infinity
+    let by1 = -Infinity
+    for (let i = 0; i < N; i++) {
+      const x = CX + dough.r[i] * K * Math.cos(TH[i])
+      const y = CY + dough.r[i] * K * Math.sin(TH[i])
+      bx0 = Math.min(bx0, x)
+      bx1 = Math.max(bx1, x)
+      by0 = Math.min(by0, y)
+      by1 = Math.max(by1, y)
+    }
+    const hh = by1 - by0 + 30
+    const ww = Math.max(bx1 - bx0 + 30, hh * 1.9)
+    const d = view.dpr
+    // device px: the crop, and the part of it that is on the canvas; past the canvas's sides the bare board is
+    // mirrored (its grain runs across, so the seam does not show)
+    const sx = Math.round((view.ox + ((bx0 + bx1) / 2 - ww / 2) * view.s) * d)
+    const sy = Math.round((view.oy + ((by0 + by1) / 2 - hh / 2) * view.s) * d)
+    const sw = Math.round(ww * view.s * d)
+    const sh = Math.round(hh * view.s * d)
+    const cv = makeCanvas(sw, sh)
+    const g = cv.getContext('2d')!
+    const W = canvas.width
+    const a = Math.max(0, sx)
+    const b = Math.min(W, sx + sw)
+    g.drawImage(canvas, a, sy, b - a, sh, a - sx, 0, b - a, sh)
+    if (sx < 0) {
+      const l = Math.min(-sx, b - a)
+      g.save()
+      g.translate(-sx, 0)
+      g.scale(-1, 1)
+      g.drawImage(canvas, 0, sy, l, sh, 0, 0, l, sh)
+      g.restore()
+    }
+    if (sx + sw > W) {
+      const r = Math.min(sx + sw - W, b - a)
+      g.save()
+      g.translate(W - sx, 0)
+      g.scale(-1, 1)
+      g.drawImage(canvas, W - r, sy, r, sh, -r, 0, r, sh)
+      g.restore()
+    }
+    Object.assign(pin, was)
+    hidePin = false
+    render(performance.now())
+    return cv
+  }
   const stopLoop = runLoop((_dt, now) => {
     if (frozen) return
     stepMode(now)
@@ -584,6 +671,9 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
     mode = 'roll'
     flying = null
     hooks.onCount(made, lastJudged.round)
+    const data = { n: made, r: lastJudged.round, sh: SHAPE_NO[lastJudged.cls], st: lastJudged.strokes }
+    live.data = () => data
+    stats.last = encodeOutline(dough.r, lastJudged.round)
   }
 
   const U = -90 * DEG
@@ -614,7 +704,9 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
       for (let k = 0; k < 4; k++) scriptStroke(k % 2 ? Dn : U, 170)
       // the fifth stroke, upward: the trailing edge lifts onto the pin
       stuck = { ux: 0, uy: -1, wrap: 0 }
-      scriptStroke(U, 120)
+      scriptStroke(U, 60)
+      pin.x = CX
+      pin.y = CY + 34
       pin.ang = 0
       stuck.wrap = 150
       hooks.onLine?.('roll_stick', {}, 1e9)
@@ -641,7 +733,7 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
       pin.y = PIN_REST.y
       pin.ang = 0
       pin.roll = 0.7
-      hooks.onCount(made + 1, 100)
+      hooks.onLine?.('', {}, 1)
     } else if (name === 'og') {
       for (let k = 0; k < 6; k++) scriptStroke(U + k * 67.5 * DEG, 170)
       pin.x = CX
@@ -652,6 +744,10 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
     stroke = null
     frozen = true
     propsDirty = true
+    if (name === 'card') {
+      const snap = snapshot()
+      live.snap = () => snap
+    }
     render(performance.now())
     requestAnimationFrame(() => requestAnimationFrame(() => hooks.onReady()))
   }
