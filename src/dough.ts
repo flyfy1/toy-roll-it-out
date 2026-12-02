@@ -16,7 +16,7 @@ export interface Speck {
 }
 
 /** flour specks in the dough's own polar coordinates, so they spread with it */
-export function makeSpecks(rnd: () => number, n = 150): Speck[] {
+export function makeSpecks(rnd: () => number, n = 240): Speck[] {
   const out: Speck[] = []
   for (let i = 0; i < n; i++) out.push({ a: rnd() * Math.PI * 2, f: Math.sqrt(rnd()) * 0.97, s: 0.3 + rnd() * rnd() * 1.3, al: 0.25 + rnd() * 0.55 })
   return out
@@ -238,8 +238,8 @@ export function drawDough(c: CanvasRenderingContext2D, d: DoughDraw, R: number) 
   // ---- 2. body ----
   // thin dough lets the board through at the very edge; a thick lump's edge is its side wall, opaque
   const thin = 1 - smooth(1.0, 3.2, t)
-  const edgeA = lerp(1, 0.62, thin)
-  const inset = (2.2 + 3.4 * thin) * Math.max(0.6, sc)
+  const edgeA = lerp(1, 0.48, thin)
+  const inset = (2.2 + 4.6 * thin) * Math.max(0.6, sc)
   c.fillStyle = `rgba(${BODY_RGB},${edgeA})`
   c.fill(p, 'evenodd')
   // then denser inward in 1 px steps (no blur needed), opaque from `inset` in
@@ -342,7 +342,7 @@ export function drawDough(c: CanvasRenderingContext2D, d: DoughDraw, R: number) 
         py = uu * f * sa + vv * ca
       }
       // specks thin out and spread as the dough grows; the underside carries more
-      const al = s.al * (0.55 + 0.45 / spread) * (1 + (d.under ?? 0))
+      const al = s.al * (0.8 + 0.2 / spread) * (1 + (d.under ?? 0))
       c.fillStyle = `rgba(255,255,255,${Math.min(0.95, al)})`
       c.beginPath()
       c.ellipse(d.x + px, d.y + py, s.s * sc * spread * 0.8, s.s * sc * 0.8, s.a, 0, Math.PI * 2)

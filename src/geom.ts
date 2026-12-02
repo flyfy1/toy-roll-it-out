@@ -9,13 +9,13 @@ export const K = 2.6
 export const CX = 195
 export const CY = 440
 /** where the pin lies before the first stroke (centre; its axis is horizontal) */
-export const PIN_REST = { x: 195, y: 606 }
+export const PIN_REST = { x: 195, y: 596 }
 export const PIN_R = 30
 export const PIN_LEN = 600
 /** the tray (盖帘): a round sorghum-stalk tray, about a third on screen at the top right */
-export const TRAY = { x: 448, y: 118, r: 172 }
+export const TRAY = { x: 436, y: 112, r: 172 }
 /** the row of waiting lumps down the left edge */
-export const ROW = { x: 28, y0: 334, dy: 56, n: 5 }
+export const ROW = { x: 28, y0: 322, dy: 52, n: 5 }
 /** the flour mound, bottom left */
 export const MOUND = { x: 64, y: 742, r: 45 }
 /** the enamel filling bowl, top left */

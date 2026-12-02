@@ -251,8 +251,8 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
 
   function trayPlace(j: number) {
     // a fan down the tray's visible edge, oldest at the top, the newest lowest and on top
-    const a = (214 - j * 7.4) * DEG
-    return { x: TRAY.x + Math.cos(a) * 124, y: TRAY.y + Math.sin(a) * 124 }
+    const a = (226 - j * 9) * DEG
+    return { x: TRAY.x + Math.cos(a) * 122, y: TRAY.y + Math.sin(a) * 122 }
   }
 
   function done(now = performance.now()) {
@@ -699,7 +699,7 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
       pin.ang = -8 * DEG
       pin.lift = 22
       ridges = []
-      hooks.onLine?.(`roll_c_${lastJudged.cls}`, {}, 1e9)
+      hooks.onLine?.(name === 'card' ? '' : `roll_c_${lastJudged.cls}`, {}, 1e9)
     } else if (name === 'stick') {
       for (let k = 0; k < 4; k++) scriptStroke(k % 2 ? Dn : U, 170)
       // the fifth stroke, upward: the trailing edge lifts onto the pin
@@ -752,7 +752,26 @@ export function startGame(canvas: HTMLCanvasElement, hooks: GameHooks): GameApi 
     requestAnimationFrame(() => requestAnimationFrame(() => hooks.onReady()))
   }
 
-  if (import.meta.env.DEV) (window as unknown as { __roll: unknown }).__roll = { get: () => ({ t: dough.t, strokes, made, mode, pin: { ...pin }, round: judge(dough.r) }) }
+  if (import.meta.env.DEV)
+    (window as unknown as { __roll: unknown }).__roll = {
+      get: () => ({ t: dough.t, strokes, made, mode, pin: { ...pin }, round: judge(dough.r) }),
+      /** a stroke pattern (degrees, lengths in px) through the game's own stroke path, on a fresh lump; `away`: the pin lifted back each time */
+      pattern(deg: number[], lens: number[], away = false) {
+        newLump()
+        mode = 'roll'
+        let k = 0
+        while (k < 60 && dough.t > DONE_T) {
+          stroke = null
+          scriptStroke(deg[k % deg.length] * DEG, lens[k % lens.length], !away)
+          k++
+          if (mode !== 'roll') break
+        }
+        const j = { ...lastJudged, strokes: k }
+        newLump()
+        mode = 'roll'
+        return j
+      },
+    }
   if (SHOT) void runShot(SHOT)
   else {
     hooks.onCount(1, 100)
