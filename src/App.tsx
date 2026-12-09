@@ -17,10 +17,26 @@ type Line = { text: string; id: number; ms: number }
 /** light-board pills (roll is in the shared MoreMenu's LIGHT_TOYS) */
 const PILL = 'inline-flex min-h-[40px] items-center rounded-full border border-[#4A3A2C]/12 bg-[#FFF9F0]/80 px-[14px] text-[15px] font-medium leading-none text-[#3A2A18]/90 shadow-[inset_0_1px_0_rgba(255,255,255,.7),0_4px_14px_rgba(74,58,44,.14)] backdrop-blur-md'
 
+/** CSS px from the top for the hint: its default place (80 px from the bottom) is across the heap of flour; it goes
+ *  right under the resting rolling pin, so a three-line hint still ends about where the flour starts */
+const hintTopFor = (): number => {
+  // the same fit as game.ts: design px (390 x 844) to CSS px; the pin rests at design y 596 and is 15 thick each way
+  const W = window.innerWidth
+  const H = window.innerHeight
+  const s = W > H * 1.1 ? Math.min(H / 884, W / 590) : Math.min(W / 390, H / 844)
+  return Math.round((H - 844 * s) / 2 + 622 * s)
+}
+
 export default function App() {
   const ref = useRef<HTMLCanvasElement>(null)
   const [cnt, setCnt] = useState({ n: 1, r: 100 })
   const [touched, setTouched] = useState(false)
+  const [hintTop, setHintTop] = useState(hintTopFor)
+  useEffect(() => {
+    const on = () => setHintTop(hintTopFor())
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [])
   const [line, setLine] = useState<Line | null>(null)
   const [card, setCard] = useState<string | null>(null)
   const timer = useRef<number | undefined>(undefined)
@@ -80,7 +96,7 @@ export default function App() {
           <span className="max-w-[340px] rounded-2xl bg-[#FFFDF6]/94 px-3.5 py-1.5 text-center text-[16px] font-medium tracking-wide text-[#2E2418] shadow-[0_4px_14px_rgba(46,36,24,.18)]">{line.text}</span>
         </div>
       )}
-      {!SHOT && <Hint text={t('hint_roll')} hidden={touched} light />}
+      {!SHOT && <Hint text={t('hint_roll')} hidden={touched} light top={hintTop} />}
       {!(SHOT && (Q.has('bare') || OG || SHOT === 'card')) && <MoreMenu current="roll" />}
     </>
   )
